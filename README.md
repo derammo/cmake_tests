@@ -1,14 +1,13 @@
 # cmake_tests
 
-Regression tests for the [derammo/cmake](https://github.com/derammo/cmake) submodule. Lives outside the `cmake` submodule and outside `cmake-example` so that:
+Regression tests and example projects for the [derammo/cmake](https://github.com/derammo/cmake) submodule. Lives outside the `cmake` submodule so that:
 
 - consumers of the `cmake` submodule don't get test files in their tree
-- the test harness is independent of any particular example project
-- the submodule pin can be bumped here independently to test changes
+- the submodule pins can be bumped here independently to test changes
 
 ## Requirements
 
-Only POSIX tools: `sh`, `make`, `sed`, `find`, `grep`. No C/C++ compiler needed — these tests only exercise the text-generation parts of `cmake/setup.make`.
+The tests in `tests/` use only POSIX tools: `sh`, `make`, `sed`, `find`, `grep`. They check the files `cmake/setup.make` generates and the text of the cmake modules. The examples need the toolchains of the languages they build.
 
 ## Running
 
@@ -27,14 +26,18 @@ sh tests/test_root_sed_g_flag.sh
 
 ## What is tested
 
-Each test creates an isolated sandbox under `$TMPDIR`, symlinks the `cmake` submodule into it, runs `make -f .../cmake/setup.make <target>`, and asserts on the generated files.
+The `setup.make` tests create an isolated sandbox under `$TMPDIR`, symlink the `cmake` submodule into it, run `make -f .../cmake/setup.make <target>`, and assert on the generated files. The others read the cmake modules directly.
 
-| Test | Target in `setup.make` | Bug it covers |
+| Test | Checks | Passes when |
 | --- | --- | --- |
-| `test_root_sed_g_flag.sh` | `root` | `sed` without `/g` at setup.make:58 |
-| `test_library_local_sources.sh` | `library` | `>` vs `>>` in root-source loop at setup.make:23-25 |
-| `test_executable_local_sources.sh` | `executable` | `>` vs `>>` in root-source loop at setup.make:46-48 |
-| `test_executable_private_sources.sh` | `executable` | `>` vs `>>` in src/ loop at setup.make:49-51 |
+| `test_root_sed_g_flag.sh` | `setup.make` `root` | every `REPLACE_PROJECT_NAME` on a line is substituted, not just the first |
+| `test_library_local_sources.sh` | `setup.make` `library` | every root-level source is listed in `sources.cmake`, not just the last |
+| `test_executable_local_sources.sh` | `setup.make` `executable` | every root-level source is listed in `sources.cmake`, not just the last |
+| `test_executable_private_sources.sh` | `setup.make` `executable` | every file under `src/` is listed in `sources.cmake`, not just the last |
+| `test_generated_cmake_minimum_required.sh` | `setup.make` `root`, `library`, `executable` | the generated root `CMakeLists.txt` declares `cmake_minimum_required(VERSION 3.20)` and the generated subdirectory files do not declare it |
+| `test_derammo_main_no_cmake_minimum_required.sh` | `derammo_main.cmake` | the module does not call `cmake_minimum_required` |
+| `test_include_guards.sh` | every `derammo_*.cmake` | each module calls `include_guard()` |
+| `test_maven_cd_quoted.sh` | `derammo_maven.cmake` | no command changes into the build directory through an unquoted path |
 
 ## Examples
 
@@ -48,16 +51,16 @@ Each test creates an isolated sandbox under `$TMPDIR`, symlinks the `cmake` subm
 
 Each npm package's `package.json` is generated from its `_package_template.json` at configure time; the packages differ only in which `_package_template_*.json` mixins they extend. `make test` from `examples/` runs every registered test through ctest: the gtest suites, one `npm run test` per package, and `mvn test`; `ctest --print-labels` in the build directory lists the providers and `make test-<label>` runs one of them.
 
-## Updating the pin
+## Updating the pins
 
-When a fix to the `cmake` submodule should be tested:
+The `cmake` submodule is pinned twice: at `cmake`, which the tests use, and at `examples/cmake`, which the examples build with. When a fix to the `cmake` submodule should be tested:
 
 ```sh
-cd cmake
-git fetch
-git checkout <fixed commit>
-cd ..
-git add cmake
+git -C cmake fetch
+git -C cmake checkout <fixed commit>
+git -C examples/cmake fetch
+git -C examples/cmake checkout <fixed commit>
+git add cmake examples/cmake
 git commit -m "bump cmake to <sha>"
 make test
 ```
